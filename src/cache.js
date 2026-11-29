@@ -13,7 +13,7 @@ const { alert } = require("./alerts");
 const m3uCache = new Map();
 const M3U_CACHE_TTL = 10 * 60 * 1000;
 // How many lists may be kept. Memory is limited by the shared CHANNEL_BUDGET
-// (setCappedList, 500k channels ≈ 150–200 MB, since 2026-11-22), not by these
+// (setCappedList, 400k channels ≈ 210 MB at most, since 2026-11-22), not by these
 // counts. 15 / 25 were the old memory guard (40/50 without a budget pushed the heap
 // to 591 MB, 2026-10-22); with 750+ daily users they were always full in the
 // evening and every returning user's list was downloaded again (28 Nov: 685
@@ -65,7 +65,12 @@ function setCapped(cache, key, value, max) {
 // they cost in memory: when a new list pushes the total over it, the least recently
 // used lists go first (from whichever cache holds more), never the one just stored.
 // A single list bigger than the budget is still kept (it's what the user asked for).
-const CHANNEL_BUDGET = 500_000; // ≈ 150-200 MB of cached channels
+// Measured 2026-11-29: a cached Xtream channel ≈ 560 B (≈400 the channel, ≈10 its
+// merged-tile view, ≈120 search keys once someone searches) → 400k ≈ 210 MB at
+// most. With ~60–80 MB for everything else and a big download in progress, the
+// heap stays ≈ 290–350 MB, 100+ MB below the watchdog (450 MB): reaching it would
+// drop half of all cached lists at once (a mass re-download). Was 500k (≈ 265 MB).
+const CHANNEL_BUDGET = 400_000;
 // M3U entries also keep the sorted catalog and merged view next to the playlist,
 // about as much again: they count double
 function listWeight(cache, entry) {

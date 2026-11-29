@@ -130,12 +130,12 @@ describe("memory watchdog", () => {
     expect(parses[url(1)]).toBe(2);              // untouched list 1 was the one removed
   });
 
-  test("cache sizes: 40 M3U / 60 Xtream lists (memory is limited by the channel budget), 200 accounts", async () => {
+  test("cache sizes: 40 M3U / 60 Xtream lists (memory is limited by the 400k-channel budget), 200 accounts", async () => {
     const c = await caches();
     expect(c.m3u.split("/")[1]).toBe("40");
     expect(c.xtream.split("/")[1]).toBe("60");
     expect(c.accounts.split("/")[1]).toBe("200"); // no longer shares the Xtream lists' limit
-    expect(require("../src/cache").CHANNEL_BUDGET).toBe(500000);
+    expect(require("../src/cache").CHANNEL_BUDGET).toBe(400000);
   });
 });
 
