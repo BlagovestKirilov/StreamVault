@@ -11,7 +11,7 @@ const {
   recentUnconfigured, recentPlayRejects, recentBadLinks, recentTestFailures,
 } = require("./stats");
 const {
-  m3uCache, M3U_CACHE_MAX, xtreamCache, XTREAM_CACHE_MAX, EPG_CACHE_MAX, epgCache, accountCache,
+  m3uCache, M3U_CACHE_MAX, xtreamCache, XTREAM_CACHE_MAX, ACCOUNT_CACHE_MAX, EPG_CACHE_MAX, epgCache, accountCache,
   inflight, MAX_PARALLEL_DOWNLOADS, downloadsRunningNow, downloadQueue, failCache, HEAP_WARN_MB,
   HEAP_CRIT_MB, memStats,
 } = require("./cache");
@@ -50,7 +50,7 @@ function buildMetricsText({ linkStore, genresCache, GENRES_CACHE_MAX }) {
   };
   cache("m3u", m3uCache.size, M3U_CACHE_MAX);
   cache("xtream", xtreamCache.size, XTREAM_CACHE_MAX);
-  cache("accounts", accountCache.size, XTREAM_CACHE_MAX);
+  cache("accounts", accountCache.size, ACCOUNT_CACHE_MAX);
   cache("epg", epgCache.size, EPG_CACHE_MAX);
   cache("genres", genresCache.size, GENRES_CACHE_MAX);
   g("failed_providers", "Providers in the 2-minute failure cache", [...failCache.values()].filter(f => f.until > Date.now()).length);

@@ -21,7 +21,7 @@ const {
   recentEmptyStreams, recentUnconfigured, recentPlayRejects, recentBadLinks, recentTestFailures,
 } = require("./stats");
 const {
-  m3uCache, M3U_CACHE_MAX, xtreamCache, XTREAM_CACHE_MAX, EPG_CACHE_MAX, epgCache, accountCache,
+  m3uCache, M3U_CACHE_MAX, xtreamCache, XTREAM_CACHE_MAX, ACCOUNT_CACHE_MAX, EPG_CACHE_MAX, epgCache, accountCache,
   setCapped, touch, inflight, MAX_PARALLEL_DOWNLOADS, downloadsRunningNow, downloadQueue,
   failCache, handleProviderError, HEAP_WARN_MB, HEAP_CRIT_MB, memStats, checkMemory, m3uCacheKey,
 } = require("./cache");
@@ -705,7 +705,7 @@ app.get("/stats", limitStats, (req, res) => {
     caches: {
       m3u: `${m3uCache.size}/${M3U_CACHE_MAX}`,
       xtream: `${xtreamCache.size}/${XTREAM_CACHE_MAX}`,
-      accounts: `${accountCache.size}/${XTREAM_CACHE_MAX}`,
+      accounts: `${accountCache.size}/${ACCOUNT_CACHE_MAX}`,
       epg: `${epgCache.size}/${EPG_CACHE_MAX}`,
       genres: `${genresCache.size}/${GENRES_CACHE_MAX}`,
       // stable install links saved on the volume (links.json)

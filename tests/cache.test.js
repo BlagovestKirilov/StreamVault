@@ -120,19 +120,22 @@ describe("memory watchdog", () => {
     });
     const url = (i) => `http://lru-${i}.example.com/l.m3u`;
     const open = (i) => request(app).get(`/${enc({ t: "m3u", m: url(i) })}/catalog/tv/iptv_live.json`);
-    for (let i = 0; i < 15; i++) await open(i); // fills all 15 slots; list 0 was added first
+    const { M3U_CACHE_MAX } = require("../src/cache");
+    for (let i = 0; i < M3U_CACHE_MAX; i++) await open(i); // fills every slot; list 0 was added first
     await open(0);                               // …but is used again
-    await open(15);                              // one more list: something has to go
+    await open(M3U_CACHE_MAX);                   // one more list: something has to go
     await open(0);
     expect(parses[url(0)]).toBe(1);              // busy list kept (old rule: thrown out first)
     await open(1);
     expect(parses[url(1)]).toBe(2);              // untouched list 1 was the one removed
   });
 
-  test("cache sizes are back to the proven 15 M3U / 25 Xtream lists", async () => {
+  test("cache sizes: 40 M3U / 60 Xtream lists (memory is limited by the channel budget), 200 accounts", async () => {
     const c = await caches();
-    expect(c.m3u.split("/")[1]).toBe("15");
-    expect(c.xtream.split("/")[1]).toBe("25");
+    expect(c.m3u.split("/")[1]).toBe("40");
+    expect(c.xtream.split("/")[1]).toBe("60");
+    expect(c.accounts.split("/")[1]).toBe("200"); // no longer shares the Xtream lists' limit
+    expect(require("../src/cache").CHANNEL_BUDGET).toBe(500000);
   });
 });
 

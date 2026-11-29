@@ -12,17 +12,25 @@ const { alert } = require("./alerts");
 // --- In-memory caches ---
 const m3uCache = new Map();
 const M3U_CACHE_TTL = 10 * 60 * 1000;
-// A full (10k-channel cap) playlist ≈ 2–5 MB parsed, ~1.5× that with its sorted
-// catalog + merged view. 15 is proven (heap peaked ~125 MB); 40 (with Xtream at 50)
-// drove the heap to 591 MB and 43 clear-all evictions in one evening (2026-10-22)
-const M3U_CACHE_MAX = 15;
+// How many lists may be kept. Memory is limited by the shared CHANNEL_BUDGET
+// (setCappedList, 500k channels ≈ 150–200 MB, since 2026-11-22), not by these
+// counts. 15 / 25 were the old memory guard (40/50 without a budget pushed the heap
+// to 591 MB, 2026-10-22); with 750+ daily users they were always full in the
+// evening and every returning user's list was downloaded again (28 Nov: 685
+// downloads in one hour, a 121 s download queue). A full playlist (10k-channel
+// cap) ≈ 2–5 MB parsed, ~1.5× with its catalog + merged view.
+const M3U_CACHE_MAX = 40;
 const xtreamCache = new Map();
 const XTREAM_CACHE_TTL = 4 * 60 * 60 * 1000; // 4 hours
-// Xtream lists have no channel cap (big panels: 30k+ channels) — keep this small
-const XTREAM_CACHE_MAX = 25;
+// Xtream lists have no channel cap (big panels: 30k+ channels): the budget above
+// limits their memory
+const XTREAM_CACHE_MAX = 60;
 // Account info (expiry date) is one tiny request: re-read often so a renewal
 // clears the expiry notice quickly, and retry a failed lookup after a few minutes
 const ACCOUNT_CACHE_TTL = 30 * 60 * 1000;
+// A few hundred bytes each: its own limit (it shared the Xtream lists' 25 and was
+// always full)
+const ACCOUNT_CACHE_MAX = 200;
 const ACCOUNT_RETRY_MS = 3 * 60 * 1000;
 // After its TTL an entry is still answered at once for this long while one
 // background load refreshes it (usableEntry), so users don't wait for re-downloads
@@ -413,7 +421,7 @@ function checkMemory(mb, measureAfter = memoryInUseMB) {
 }
 
 module.exports = {
-  m3uCache, M3U_CACHE_MAX, xtreamCache, XTREAM_CACHE_TTL, XTREAM_CACHE_MAX, ACCOUNT_CACHE_TTL,
+  m3uCache, M3U_CACHE_MAX, xtreamCache, XTREAM_CACHE_TTL, XTREAM_CACHE_MAX, ACCOUNT_CACHE_MAX, ACCOUNT_CACHE_TTL,
   ACCOUNT_RETRY_MS, XTREAM_STALE_MS, ACCOUNT_STALE_MS, EPG_CACHE_TTL, EPG_CACHE_MAX, epgCache,
   accountCache, setCapped, touch, inflight, once, MAX_PARALLEL_DOWNLOADS, downloadsRunningNow,
   downloadQueue, withDownloadSlot, failCache, withFailureCache, handleProviderError, usableEntry,

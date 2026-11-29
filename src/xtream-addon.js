@@ -9,7 +9,7 @@ const { withinMs, safeError } = require("./util");
 const { ACCOUNT_WAIT_MS } = require("./notices");
 const { isCodeBug, reportBug } = require("./alerts");
 const {
-  m3uCache, xtreamCache, XTREAM_CACHE_TTL, XTREAM_CACHE_MAX, ACCOUNT_CACHE_TTL, ACCOUNT_RETRY_MS,
+  m3uCache, xtreamCache, XTREAM_CACHE_TTL, XTREAM_CACHE_MAX, ACCOUNT_CACHE_MAX, ACCOUNT_CACHE_TTL, ACCOUNT_RETRY_MS,
   XTREAM_STALE_MS, ACCOUNT_STALE_MS, EPG_CACHE_TTL, EPG_CACHE_MAX, epgCache, accountCache,
   setCapped, setCappedList, touch, once, withDownloadSlot, failCache, withFailureCache, usableEntry, m3uCacheKey,
 } = require("./cache");
@@ -188,7 +188,7 @@ async function getXtreamAccount(config) {
   const entry = touch(accountCache, key);
   const load = () => once(`account:${key}`, async () => {
     const info = await xtream.getAccountInfo(config).catch(() => null);
-    setCapped(accountCache, key, { data: info, ts: Date.now() }, XTREAM_CACHE_MAX);
+    setCapped(accountCache, key, { data: info, ts: Date.now() }, ACCOUNT_CACHE_MAX);
     return info;
   });
   const ttl = entry?.data ? ACCOUNT_CACHE_TTL : ACCOUNT_RETRY_MS;
