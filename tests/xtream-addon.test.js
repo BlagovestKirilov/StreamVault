@@ -417,6 +417,14 @@ describe("Xtream categories: provider ignores category_id", () => {
     expect(ids(res).sort()).toEqual(["iptv_tv_2", "iptv_tv_7", "iptv_tv_8", "iptv_tv_9"]); // as before this change
   });
 
+  test("one category, answer is not a list (expired account): no channels, no error", async () => {
+    const cfg = setup("http://single-obj.example.com", "2");
+    jest.spyOn(xtream, "getLiveStreams").mockResolvedValue({ user_info: { auth: 0 } });
+    const res = await request(app).get(`/${cfg}/catalog/tv/iptv_live.json`);
+    expect(res.status).toBe(200);
+    expect(res.body.metas.every(m => m.id !== "iptv_notice_unknown")).toBe(true);
+  });
+
   test("one category: the answer is used as it comes (nothing to compare)", async () => {
     const cfg = setup("http://single.example.com", "2");
     const live = jest.spyOn(xtream, "getLiveStreams").mockResolvedValue(whole);

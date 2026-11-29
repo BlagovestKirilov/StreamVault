@@ -50,7 +50,12 @@ async function getXtreamCatalog(config, type) {
 // downloads are cancelled and the chosen categories are kept from that one list,
 // in the user's order. One category: nothing to compare, the answer is used as is.
 async function streamsForCategories(config, categoryIds) {
-  if (categoryIds.length === 1) return xtream.getLiveStreams(config, categoryIds[0]);
+  if (categoryIds.length === 1) {
+    // Not a list (an expired/blocked account's answer): no channels, as before —
+    // the catalog then shows the account tile instead of an error
+    const list = await xtream.getLiveStreams(config, categoryIds[0]);
+    return Array.isArray(list) ? list : [];
+  }
   const controller = new AbortController();
   const requests = categoryIds.map(catId => xtream.getLiveStreams(config, catId, { signal: controller.signal }));
   // Each failure is still seen by the awaits below; this only keeps the ones nobody
