@@ -8,6 +8,7 @@ const { trimTrailingSlashes } = require("./urlguard");
 const { withinMs, safeError } = require("./util");
 const { ACCOUNT_WAIT_MS } = require("./notices");
 const { isCodeBug, reportBug } = require("./alerts");
+const { countToday } = require("./stats");
 const {
   m3uCache, xtreamCache, XTREAM_CACHE_TTL, XTREAM_CACHE_MAX, ACCOUNT_CACHE_MAX, ACCOUNT_CACHE_TTL, ACCOUNT_RETRY_MS,
   XTREAM_STALE_MS, ACCOUNT_STALE_MS, EPG_CACHE_TTL, EPG_CACHE_MAX, epgCache, accountCache,
@@ -113,6 +114,13 @@ function uniqueStreams(items) {
   });
 }
 
+// Xtream lists have no natural limit (M3U: MAX_LIVE_CHANNELS 10,000). Real lists
+// reach ~58k (week of 28 Nov); 100k cuts nobody today and stops abnormal lists
+// (2026-11-27: 584,674 channels from a provider ignoring the category). Over it,
+// the first channels are kept — the user's picked categories in pick order — and
+// the catalog's first tile says so (list_cut). Counted per day as cutXtreamLists.
+const MAX_XTREAM_CHANNELS = 100_000;
+
 async function loadXtreamCatalog(config, type, categoryIds, cacheKey) {
   // Category names (for the genre filter) are fetched alongside; failure just means no genres
   const categoriesPromise = xtream.getLiveCategories(config).catch(() => []);
@@ -125,6 +133,12 @@ async function loadXtreamCatalog(config, type, categoryIds, cacheKey) {
 
   // Guard: API may return an object/error instead of an array
   if (!Array.isArray(items)) items = [];
+  const cutFrom = items.length > MAX_XTREAM_CHANNELS ? items.length : 0;
+  if (cutFrom) {
+    items = items.slice(0, MAX_XTREAM_CHANNELS);
+    countToday("cutXtreamLists");
+    console.warn(`[LIST] Xtream list of ${cutFrom} channels cut to ${MAX_XTREAM_CHANNELS}`);
+  }
 
   const categoryNames = new Map(
     (Array.isArray(categories) ? categories : []).map(c => [String(c.category_id), c.category_name])
@@ -155,6 +169,7 @@ async function loadXtreamCatalog(config, type, categoryIds, cacheKey) {
   await prepareCatalogView(result);
   // Picked categories by name, in pick order (home rows come from the first ones)
   result.pickedCategories = pickedNames;
+  if (cutFrom) result.cutFrom = cutFrom; // the catalog's first tile explains it
 
   setCappedList(xtreamCache, cacheKey, { data: result, ts: Date.now() }, XTREAM_CACHE_MAX);
   return result;
@@ -552,5 +567,5 @@ function xtreamStreamPair(config, channel, { baseUrl, configPath }, formats) {
 
 module.exports = {
   xtreamCategoryIds, getXtreamCatalog, epgTimeRange, getXtreamAccount, forceRefresh, getXtreamMeta, incompleteMetas, guideCacheUntil,
-  getXtreamStreams, xtreamCacheKey,
+  getXtreamStreams, xtreamCacheKey, MAX_XTREAM_CHANNELS,
 };

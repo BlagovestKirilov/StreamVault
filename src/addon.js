@@ -846,7 +846,10 @@ async function xtreamCatalogAndNotice(config, type, skip, noExpiryTile) {
     const problem = accountProblem(await getXtreamAccount(config));
     if (problem) return { metas, notice: noticeMeta("account", type, problem) };
   }
-  return { metas, notice: accountNotice(await accountPromise, type) };
+  // An account notice comes first; else, on the same first page, a list that was cut
+  const accountTile = accountNotice(await accountPromise, type);
+  const cutTile = metas.cutFrom && skip === 0 && !noExpiryTile ? noticeMeta("list_cut", type) : null;
+  return { metas, notice: accountTile || cutTile };
 }
 
 // Stremio's genre dropdown, then search: all words must appear in the name (any

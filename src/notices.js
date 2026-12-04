@@ -9,6 +9,10 @@ const { makePosterUrl } = require("./catalog");
 
 // --- Error tiles: tell the user why their catalog is empty ---
 const NOTICES = {
+  list_cut: {
+    name: "Very big channel list",
+    description: "Your provider's list has more than 100,000 channels, so StreamVault shows the first 100,000 (your categories in the order you picked them). To see the channels you watch, open Configure on StreamVault and pick only those categories.",
+  },
   category_gone: {
     name: "No channels in this category",
     description: "Either this category isn't in your StreamVault setup any more and your app is still showing an older category list, or your provider has no channels in it right now. Close and reopen the app to refresh the list, or check your categories in Configure on StreamVault.",

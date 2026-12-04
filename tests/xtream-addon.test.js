@@ -42,10 +42,11 @@ describe("Xtream account checks", () => {
     jest.spyOn(xtream, "getLiveStreams").mockResolvedValue([{ stream_id: 5, name: "Delta" }]);
     jest.spyOn(xtream, "getLiveCategories").mockResolvedValue([]);
     jest.spyOn(xtream, "getShortEPG").mockResolvedValue([]);
-    jest.spyOn(xtream, "getAccountInfo").mockResolvedValue({ auth: 1, status: "Active", exp_date: "1796083200" });
+    // A date 30 days ahead (was a fixed 2026-12-01, which became the past)
+    jest.spyOn(xtream, "getAccountInfo").mockResolvedValue({ auth: 1, status: "Active", exp_date: String(future) });
     const cfg = enc({ t: "xtream", s: "http://example.com", u: "expiry-user", p: "p" });
     const res = await request(app).get(`/${cfg}/meta/tv/iptv_tv_5.json`);
-    expect(res.body.meta.description).toContain("🗓 Subscription expires 2026-12-01");
+    expect(res.body.meta.description).toContain(`🗓 Subscription expires ${new Date(future * 1000).toISOString().slice(0, 10)}`);
   });
 
   test("channel page warns when the subscription has expired", async () => {
@@ -457,5 +458,52 @@ describe("Xtream categories: provider ignores category_id", () => {
     const res = await request(app).get(`/${cfg}/catalog/tv/iptv_live.json`);
     expect(live).toHaveBeenCalledTimes(2);
     expect(ids(res)).toContain("iptv_tv_6"); // kept, as before
+  });
+});
+
+// ─── Xtream channel limit (100,000) ───
+
+describe("Xtream channel limit", () => {
+  const xtream = require("../src/xtream");
+  const { MAX_XTREAM_CHANNELS } = require("../src/xtream-addon");
+  const { dayRow } = require("../src/stats");
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  afterEach(() => jest.restoreAllMocks());
+  const channels = (n) => Array.from({ length: n }, (_, i) => ({ stream_id: i + 1, name: `Ch ${i + 1}`, category_id: "1" }));
+  const setup = (server) => {
+    jest.spyOn(xtream, "getLiveCategories").mockResolvedValue([{ category_id: "1", category_name: "One" }]);
+    jest.spyOn(xtream, "getAccountInfo").mockResolvedValue(null);
+    return enc({ t: "xtream", s: server, u: "u", p: "p" });
+  };
+
+  test("a list over the limit keeps the first 100,000, says so in the first tile, and is counted", async () => {
+    expect(MAX_XTREAM_CHANNELS).toBe(100000);
+    const cfg = setup("http://huge.example.com");
+    jest.spyOn(xtream, "getLiveStreams").mockResolvedValue(channels(MAX_XTREAM_CHANNELS + 5));
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const before = dayRow().cutXtreamLists || 0;
+    const res = await request(app).get(`/${cfg}/catalog/tv/iptv_live.json`);
+    expect(res.body.metas[0].id).toBe("iptv_notice_list_cut");
+    expect(res.body.metas[0].name).toBe("⚠️ Very big channel list");
+    expect(dayRow().cutXtreamLists).toBe(before + 1);
+    expect(warn).toHaveBeenCalledWith(`[LIST] Xtream list of ${MAX_XTREAM_CHANNELS + 5} channels cut to ${MAX_XTREAM_CHANNELS}`);
+    // The last kept channel is findable, the first cut one is not
+    const search = (n) => request(app).get(`/${cfg}/catalog/tv/iptv_live/search=Ch%20${n}.json`).then(r => r.body.metas.map(m => m.id));
+    expect(await search(MAX_XTREAM_CHANNELS)).toContain(`iptv_tv_${MAX_XTREAM_CHANNELS}`);
+    expect(await search(MAX_XTREAM_CHANNELS + 1)).not.toContain(`iptv_tv_${MAX_XTREAM_CHANNELS + 1}`);
+    // Its page explains what to do; later pages and search show no tile
+    const meta = await request(app).get(`/${cfg}/meta/tv/iptv_notice_list_cut.json`);
+    expect(meta.body.meta.description).toMatch(/pick only those categories/);
+    const page2 = await request(app).get(`/${cfg}/catalog/tv/iptv_live/skip=100.json`);
+    expect(page2.body.metas.some(m => m.id === "iptv_notice_list_cut")).toBe(false);
+  }, 30000);
+
+  test("a list at the limit is untouched (no tile, not counted)", async () => {
+    const cfg = setup("http://atlimit.example.com");
+    jest.spyOn(xtream, "getLiveStreams").mockResolvedValue(channels(1000));
+    const before = dayRow().cutXtreamLists || 0;
+    const res = await request(app).get(`/${cfg}/catalog/tv/iptv_live.json`);
+    expect(res.body.metas.some(m => m.id === "iptv_notice_list_cut")).toBe(false);
+    expect(dayRow().cutXtreamLists || 0).toBe(before);
   });
 });
