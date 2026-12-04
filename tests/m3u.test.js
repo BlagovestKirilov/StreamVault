@@ -170,3 +170,60 @@ http://example.com/c.m3u8`;
     expect(res.status).toBe(400);
   });
 });
+
+// ─── Playlists cut at the 10,000-live-channel cap ───
+
+describe("M3U cap: is the playlist really cut?", () => {
+  const { Readable } = require("node:stream");
+  const axios = require("axios");
+  const urlguard = require("../src/urlguard");
+  const m3uMod = require("../src/m3u");
+  afterEach(() => jest.restoreAllMocks());
+  const live = (n, from = 0) => Array.from({ length: n }, (_, i) => `#EXTINF:-1,Live ${from + i}\nhttp://example.com/live/${from + i}.ts`).join("\n");
+  const parse = (body) => {
+    jest.spyOn(urlguard, "assertExternalUrl").mockResolvedValue();
+    jest.spyOn(axios, "get").mockResolvedValue({ data: Readable.from([`#EXTM3U\n${body}\n`]) });
+    return m3uMod.parseM3U("http://example.com/cap.m3u");
+  };
+
+  test("more live channels than the cap: first 10,000 kept, marked cut", async () => {
+    const r = await parse(live(10005));
+    expect(r.channels).toHaveLength(10000);
+    expect(r.channels.at(-1).name).toBe("Live 9999");
+    expect(r.cut).toBe(true);
+  });
+
+  test("exactly 10,000 live channels: not cut", async () => {
+    const r = await parse(live(10000));
+    expect(r.channels).toHaveLength(10000);
+    expect(r.cut).toBeUndefined();
+  });
+
+  test("10,000 live channels followed by movies: not cut (no live channel was lost)", async () => {
+    const r = await parse(`${live(10000)}\n#EXTINF:-1,Film\nhttp://example.com/movie/1.mp4\n#EXTINF:-1,Live late\nhttp://example.com/live/x.ts`);
+    expect(r.channels).toHaveLength(10000);
+    expect(r.cut).toBeUndefined();
+  });
+});
+
+describe("cut M3U playlists are counted once per playlist per day", () => {
+  const m3uMod = require("../src/m3u");
+  const { dayRow } = require("../src/stats");
+  const request = require("supertest");
+  const { app } = require("../src/addon");
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  afterEach(() => jest.restoreAllMocks());
+
+  test("the same playlist reloaded counts once; another one counts again", async () => {
+    jest.spyOn(m3uMod, "parseM3U").mockResolvedValue({ ...m3uMod.parseM3UContent("#EXTM3U\n#EXTINF:-1,One\nhttp://example.com/1.ts"), cut: true });
+    const before = dayRow().cutM3uLists || 0;
+    const open = (url) => request(app).get(`/${enc({ t: "m3u", m: url })}/catalog/tv/iptv_live.json`);
+    await open("http://cut-a.example.com/l.m3u");
+    const { m3uCache } = require("../src/cache");
+    m3uCache.clear(); // as if the 10-minute refresh downloaded it again
+    await open("http://cut-a.example.com/l.m3u");
+    expect(dayRow().cutM3uLists).toBe(before + 1);
+    await open("http://cut-b.example.com/l.m3u");
+    expect(dayRow().cutM3uLists).toBe(before + 2);
+  });
+});

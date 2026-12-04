@@ -42,8 +42,11 @@ function isLiveUrl(url) {
  * @param {Set<string>} [opts.groups] - keep only these groups
  * @param {boolean} [opts.countOnly] - only count channels per group
  */
-function createLineParser({ liveOnly, groups = null, countOnly = false }) {
+function createLineParser({ liveOnly, groups = null, countOnly = false, limit = Infinity }) {
   const channels = [];
+  // limit: channels kept at most; overflow = a channel came after that (the list is cut)
+  let overflow = false;
+  let entries = 0; // URL lines seen (kept or not)
   const categories = {};
   const groupCounts = new Map();
   const idCounts = new Map();
@@ -83,6 +86,10 @@ function createLineParser({ liveOnly, groups = null, countOnly = false }) {
   }
 
   function keepChannel(channel, headers) {
+    if (channels.length >= limit) {
+      overflow = true;
+      return;
+    }
     if (headers && Object.keys(headers).length > 0) channel.headers = headers;
     channels.push(channel);
     if (!categories[channel.group]) categories[channel.group] = [];
@@ -91,6 +98,7 @@ function createLineParser({ liveOnly, groups = null, countOnly = false }) {
 
   // The URL line that follows an EXTINF
   function addEntry(line) {
+    entries++;
     const { url, headers: pipeHeaders } = splitPipeHeaders(line);
     const headers = pipeHeaders ? { ...pendingHeaders, ...pipeHeaders } : pendingHeaders;
     const meta = pendingMeta;
@@ -139,7 +147,11 @@ function createLineParser({ liveOnly, groups = null, countOnly = false }) {
     }
   }
 
-  return { addLine, channels, categories, groupCounts, shape };
+  return {
+    addLine, channels, categories, groupCounts, shape,
+    get overflow() { return overflow; },
+    get entries() { return entries; },
+  };
 }
 
 // Cap on distinct groups reported by parseM3UGroups (the picker stays usable)
@@ -204,22 +216,31 @@ async function parseM3U(url, groups) {
   const stream = await fetchPlaylistStream(url);
 
   return new Promise((resolve, reject) => {
-    const parser = createLineParser({ liveOnly: true, groups: groups?.length ? new Set(groups) : null });
+    const parser = createLineParser({ liveOnly: true, groups: groups?.length ? new Set(groups) : null, limit: MAX_LIVE_CHANNELS });
     const { channels, categories } = parser;
 
     const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+    // At the cap, only the next entry is read: another live channel = the playlist is
+    // really cut (counted: cutM3uLists); movies/series or the end = it isn't. Either
+    // way reading stops there (as before: the rest isn't downloaded).
+    let entriesAtCap = -1;
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+      stream.destroy();
+      rl.close();
+    };
 
     rl.on("line", (raw) => {
-      if (channels.length >= MAX_LIVE_CHANNELS) return;
+      if (stopped) return;
       parser.addLine(raw);
-      // Stop after hitting the cap
-      if (channels.length >= MAX_LIVE_CHANNELS) {
-        stream.destroy();
-        rl.close();
-      }
+      if (parser.overflow) return stop();
+      if (channels.length < MAX_LIVE_CHANNELS) return;
+      if (entriesAtCap < 0) entriesAtCap = parser.entries;
+      else if (parser.entries > entriesAtCap) stop();
     });
 
-    rl.on("close", () => resolve({ channels, categories }));
+    rl.on("close", () => resolve({ channels, categories, ...(parser.overflow && { cut: true }) }));
     rl.on("error", reject);
     stream.on("error", (err) => {
       if (err.code !== "ERR_STREAM_DESTROYED") reject(err);
