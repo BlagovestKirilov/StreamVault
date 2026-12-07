@@ -199,10 +199,19 @@ describe("M3U cap: is the playlist really cut?", () => {
     expect(r.cut).toBeUndefined();
   });
 
-  test("10,000 live channels followed by movies: not cut (no live channel was lost)", async () => {
-    const r = await parse(`${live(10000)}\n#EXTINF:-1,Film\nhttp://example.com/movie/1.mp4\n#EXTINF:-1,Live late\nhttp://example.com/live/x.ts`);
+  const films = (n) => Array.from({ length: n }, (_, i) => `#EXTINF:-1,Film ${i}\nhttp://example.com/movie/${i}.mp4`).join("\n");
+
+  test("10,000 live channels followed only by movies: not cut (no live channel was lost)", async () => {
+    const r = await parse(`${live(10000)}\n${films(500)}`);
     expect(r.channels).toHaveLength(10000);
     expect(r.cut).toBeUndefined();
+  });
+
+  test("live channels mixed with movies after the cap: cut (a live one follows within the next entries)", async () => {
+    const r = await parse(`${live(10000)}\n${films(50)}\n#EXTINF:-1,Live late\nhttp://example.com/live/x.ts\n${films(500)}`);
+    expect(r.channels).toHaveLength(10000);
+    expect(r.channels.at(-1).name).toBe("Live 9999");
+    expect(r.cut).toBe(true);
   });
 });
 

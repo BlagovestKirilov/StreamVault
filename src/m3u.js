@@ -180,6 +180,7 @@ function parseM3UContent(content, groups) {
 //   MAX_LINE_BYTES     more than this without a line break → not a playlist, stop
 //   MAX_PLAYLIST_BYTES safety net for the whole download (playlists with many
 //                      movies/series are big and work, so this is far above 50 MB)
+const CUT_LOOKAHEAD = 200; // entries read past the 10k cap to see if live channels follow (~30 KB)
 const MAX_LINE_BYTES = 1024 * 1024;
 const MAX_PLAYLIST_BYTES = 500 * 1024 * 1024;
 const LF = 10;
@@ -256,9 +257,10 @@ async function parseM3U(url, groups) {
     const { channels, categories } = parser;
 
     const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
-    // At the cap, only the next entry is read: another live channel = the playlist is
-    // really cut (counted: cutM3uLists); movies/series or the end = it isn't. Either
-    // way reading stops there (as before: the rest isn't downloaded).
+    // At the cap, the next CUT_LOOKAHEAD entries are read: another live channel among
+    // them = the playlist is really cut (counted: cutM3uLists); only movies/series or
+    // the end = it isn't. One entry wasn't enough: playlists mix live channels with
+    // movies. Reading stops there (as before, the rest isn't downloaded).
     let entriesAtCap = -1;
     let stopped = false;
     const stop = () => {
@@ -273,7 +275,7 @@ async function parseM3U(url, groups) {
       if (parser.overflow) return stop();
       if (channels.length < MAX_LIVE_CHANNELS) return;
       if (entriesAtCap < 0) entriesAtCap = parser.entries;
-      else if (parser.entries > entriesAtCap) stop();
+      else if (parser.entries >= entriesAtCap + CUT_LOOKAHEAD) stop();
     });
 
     rl.on("close", () => resolve({ channels, categories, ...(parser.overflow && { cut: true }) }));
