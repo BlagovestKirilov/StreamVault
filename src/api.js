@@ -99,7 +99,9 @@ const TEST_ERROR_HINTS = {
   "404": "Your provider doesn't recognise this login or link (404). Check the username and password (or the link) and that your subscription is active.",
   // Connection refused (nothing listening on that port) or an address that leads nowhere
   bad_address: "Can't connect to this server. Check the address and the port (e.g. :8080) with your provider.",
-  too_big: "Your provider's list is too big for StreamVault (over 50 MB). If you used a playlist link, try your Xtream login (server, username, password) instead, or ask your provider for a smaller playlist.",
+  too_big: "Your provider's list is too big for StreamVault. If you used a playlist link, try your Xtream login (server, username, password) instead, or ask your provider for a smaller playlist.",
+  // A link that answers with one endless line (e.g. an Xtream API link): same words as "not an M3U"
+  not_playlist: "This link doesn't look like an M3U playlist — check that you copied the playlist link.",
   // No answer at all: provider down, or blocking StreamVault's server (seen 2026-11-26:
   // a panel that answers home connections in 0.4 s timed out from Fly). Short on purpose
   timeout: "Your provider didn't answer. Try again later, or ask your provider if they block StreamVault.",

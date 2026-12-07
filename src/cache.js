@@ -428,7 +428,7 @@ function checkMemory(mb, measureAfter = memoryInUseMB) {
     accountCache.clear();
     epgCache.clear();
     memStats.critEvictions++;
-    alert("memory", `StreamVault memory critical: ${collected.toFixed(0)} MB after collecting garbage — cleared all caches`);
+    alert("memory", `StreamVault memory critical: ${collected.toFixed(0)} MB after collecting garbage — cleared all caches; ${describeLoads()}`);
   } else {
     // Both big caches: Xtream lists are uncapped and can be the larger part
     evictOldestHalf(m3uCache);
@@ -442,7 +442,9 @@ function checkMemory(mb, measureAfter = memoryInUseMB) {
   collectGarbage?.();
   const after = measureAfter();
   const what = collected > HEAP_CRIT_MB ? "cleared all caches" : "evicted the oldest half of the M3U and Xtream caches";
-  console.warn(`[MEM] heap ${mb.toFixed(0)} MB — ${what}; ${after.toFixed(0)} MB after collection`);
+  // What was loading: memory that stays high after the caches are dropped is a
+  // download or parse in progress (2026-12-07: 455 MB left, cause not in the logs)
+  console.warn(`[MEM] heap ${mb.toFixed(0)} MB — ${what}; ${after.toFixed(0)} MB after collection; ${describeLoads()}`);
 }
 
 module.exports = {

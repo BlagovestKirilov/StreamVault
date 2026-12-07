@@ -227,3 +227,65 @@ describe("cut M3U playlists are counted once per playlist per day", () => {
     expect(dayRow().cutM3uLists).toBe(before + 2);
   });
 });
+
+// ─── Limits while a playlist downloads (2026-12-07 out-of-memory kill) ───
+
+describe("a link that is not a playlist can't fill the memory", () => {
+  const { Readable } = require("node:stream");
+  const axios = require("axios");
+  const urlguard = require("../src/urlguard");
+  const m3uMod = require("../src/m3u");
+  const { providerErrorKey } = require("../src/stats");
+  afterEach(() => jest.restoreAllMocks());
+  // The body as a stream of chunks; `pulled` counts how many were read
+  const serve = (chunks) => {
+    const state = { pulled: 0 };
+    const source = Readable.from((function* () { for (const c of chunks) { state.pulled++; yield Buffer.from(c); } })());
+    jest.spyOn(urlguard, "assertExternalUrl").mockResolvedValue();
+    jest.spyOn(axios, "get").mockResolvedValue({ data: source });
+    return { state, source };
+  };
+  const MB = "x".repeat(1024 * 1024);
+
+  test("text with no line break (an API link's one-line JSON): stopped after ~1 MB, not kept whole", async () => {
+    const { state, source } = serve(Array.from({ length: 200 }, () => MB)); // 200 MB on one line
+    const e = await m3uMod.parseM3U("http://example.com/one-line").catch(err => err);
+    expect(e.message).toBe("Not a playlist: no line break in over 1 MB");
+    expect(providerErrorKey(e)).toBe("not_playlist");
+    expect(state.pulled).toBeLessThan(10);   // nowhere near the 200 chunks
+    expect(source.destroyed).toBe(true);     // the download is closed
+    // Test Connection reads groups the same way
+    serve(Array.from({ length: 50 }, () => MB));
+    await expect(m3uMod.parseM3UGroups("http://example.com/one-line")).rejects.toThrow("Not a playlist");
+  });
+
+  test("a normal playlist is read exactly as before (LF, CRLF and CR-only line endings)", async () => {
+    const lines = ["#EXTM3U", "#EXTINF:-1 group-title=\"News\",One", "http://example.com/live/1.ts", "#EXTINF:-1 group-title=\"News\",Two", "http://example.com/live/2.ts"];
+    for (const eol of ["\n", "\r\n", "\r"]) {
+      serve([lines.join(eol)]);
+      const r = await m3uMod.parseM3U("http://example.com/ok.m3u");
+      expect(r.channels.map(c => c.name)).toEqual(["One", "Two"]);
+    }
+  });
+
+  test("long lines up to the limit are fine; many lines can add up to far more than 1 MB", async () => {
+    const big = Array.from({ length: 30 }, (_, i) => `#EXTINF:-1,Ch ${i} ${"y".repeat(200 * 1024)}\nhttp://example.com/live/${i}.ts\n`); // ~6 MB, lines of 200 KB
+    serve(big);
+    const r = await m3uMod.parseM3U("http://example.com/long-lines.m3u");
+    expect(r.channels).toHaveLength(30);
+  });
+});
+
+describe("Xtream small calls are capped well below the list limit", () => {
+  test("the shared client refuses JSON answers over 10 MB", () => {
+    let options;
+    jest.isolateModules(() => {
+      const axios = require("axios"); // the copy this fresh xtream.js will use
+      const create = jest.spyOn(axios, "create");
+      require("../src/xtream");
+      options = create.mock.calls.at(-1)[0];
+    });
+    expect(options.maxContentLength).toBe(10 * 1024 * 1024);
+    expect(options.maxBodyLength).toBe(10 * 1024 * 1024);
+  });
+});

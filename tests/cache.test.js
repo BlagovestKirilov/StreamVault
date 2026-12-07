@@ -86,12 +86,12 @@ describe("memory watchdog", () => {
     const half = await caches();
     expect(used(half.m3u)).toBe(Math.floor(used(full.m3u) / 2));
     expect(used(half.xtream)).toBe(Math.floor(used(full.xtream) / 2));
-    expect(warn.mock.calls.at(-1)[0]).toMatch(/^\[MEM\] heap 460 MB — evicted the oldest half of the M3U and Xtream caches; \d+ MB after collection$/);
+    expect(warn.mock.calls.at(-1)[0]).toMatch(/^\[MEM\] heap 460 MB — evicted the oldest half of the M3U and Xtream caches; \d+ MB after collection; loading: .*; finished: .*$/);
 
     checkMemory(560, () => 560);
     const none = await caches();
     expect([used(none.m3u), used(none.xtream), used(none.accounts), used(none.epg)]).toEqual([0, 0, 0, 0]);
-    expect(warn.mock.calls.at(-1)[0]).toMatch(/cleared all caches; \d+ MB after collection$/);
+    expect(warn.mock.calls.at(-1)[0]).toMatch(/cleared all caches; \d+ MB after collection; loading: .*; finished: .*$/);
 
     const before = warn.mock.calls.length;
     checkMemory(300); // healthy: nothing happens, nothing logged

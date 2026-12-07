@@ -7,6 +7,7 @@
 
 const axios = require("axios");
 const readline = require("node:readline");
+const { Transform } = require("node:stream");
 const { assertExternalUrl, blockPrivateRedirects, guardedAgents, retryOnClosedConnection, PROVIDER_USER_AGENT, withSchemeFallback } = require("./urlguard");
 
 // Memory safety cap on live channels per playlist
@@ -169,6 +170,41 @@ function parseM3UContent(content, groups) {
   return { channels: parser.channels, categories: parser.categories };
 }
 
+// --- Limits while a playlist downloads ---
+// The download had none (2026-12-07 out-of-memory kill: heap 611 MB within seconds,
+// 455 MB of it not cache). A playlist is read line by line, so its size isn't what
+// fills memory — a LINE is: text with no line break is collected until one comes,
+// and a link that answers with something else (an Xtream API link's one-line JSON
+// of 100+ MB, a huge minified file) was kept whole in memory. Real playlist lines
+// are a few KB at most.
+//   MAX_LINE_BYTES     more than this without a line break → not a playlist, stop
+//   MAX_PLAYLIST_BYTES safety net for the whole download (playlists with many
+//                      movies/series are big and work, so this is far above 50 MB)
+const MAX_LINE_BYTES = 1024 * 1024;
+const MAX_PLAYLIST_BYTES = 500 * 1024 * 1024;
+const LF = 10;
+const CR = 13;
+
+function guardPlaylist(source) {
+  let bytes = 0;
+  let lineBytes = 0;
+  const guard = new Transform({
+    transform(chunk, _encoding, done) {
+      bytes += chunk.length;
+      if (bytes > MAX_PLAYLIST_BYTES) return done(new Error(`maxContentLength size of ${MAX_PLAYLIST_BYTES} exceeded`));
+      const lastBreak = Math.max(chunk.lastIndexOf(LF), chunk.lastIndexOf(CR));
+      lineBytes = lastBreak === -1 ? lineBytes + chunk.length : chunk.length - lastBreak - 1;
+      if (lineBytes > MAX_LINE_BYTES) return done(new Error("Not a playlist: no line break in over 1 MB"));
+      done(null, chunk);
+    },
+  });
+  // Whichever side ends or fails first takes the other down (no download left running)
+  source.once("error", (e) => guard.destroy(e));
+  guard.once("close", () => source.destroy());
+  source.pipe(guard);
+  return guard;
+}
+
 async function fetchPlaylistStream(url) {
   // Playlist URL comes from the user's config — block internal targets (each
   // scheme tried is checked); a wrong http/https is retried once with the other
@@ -182,7 +218,7 @@ async function fetchPlaylistStream(url) {
       ...guardedAgents, // re-checks the address at connect time (DNS rebinding, redirects)
     }));
   });
-  return response.data;
+  return guardPlaylist(response.data);
 }
 
 /**

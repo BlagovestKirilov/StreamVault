@@ -115,7 +115,7 @@ describe("configure page API", () => {
     jest.spyOn(m3u, "parseM3UGroups").mockRejectedValue(new Error("maxContentLength size of 52428800 exceeded"));
     const res = await request(app).post("/api/test").send({ type: "m3u", m3uUrl: "http://example.com/hint-big.m3u" });
     expect(res.body.ok).toBe(false);
-    expect(res.body.error).toMatch(/too big for StreamVault \(over 50 MB\).*Xtream login/);
+    expect(res.body.error).toMatch(/too big for StreamVault\. .*Xtream login/);
   });
 
   test("an oversized request gets a short JSON answer, counted under its route", async () => {

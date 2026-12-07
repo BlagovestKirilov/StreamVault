@@ -12,12 +12,17 @@ const { assertExternalUrl, blockPrivateRedirects, guardedAgents, retryOnClosedCo
 
 // Shared client with a hard response-size ceiling. axios defaults to unlimited
 // in Node. Live-only responses are small, but the cap stays as a safety net.
-const MAX_RESPONSE_BYTES = 50 * 1024 * 1024; // 50 MB
+const MAX_RESPONSE_BYTES = 50 * 1024 * 1024; // 50 MB: channel lists, read as they download (readLiveStreamList)
+// Everything else (categories, account, TV guide, catch-up guide) is parsed in one
+// go, and a parsed JSON needs ~10x its size in memory: a 50 MB answer would take
+// 400-500 MB (see the 2026-12-07 out-of-memory kill). Real answers are a few
+// hundred KB at most.
+const MAX_JSON_BYTES = 10 * 1024 * 1024;
 const client = axios.create({
   timeout: 15000,
   headers: { "User-Agent": PROVIDER_USER_AGENT },
-  maxContentLength: MAX_RESPONSE_BYTES,
-  maxBodyLength: MAX_RESPONSE_BYTES,
+  maxContentLength: MAX_JSON_BYTES, // not applied to streamed downloads (those count their own bytes)
+  maxBodyLength: MAX_JSON_BYTES,
   beforeRedirect: blockPrivateRedirects,
   ...guardedAgents, // re-checks the address at connect time (DNS rebinding, redirects)
 });

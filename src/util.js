@@ -29,7 +29,7 @@ function safeError(e) {
   const msg = e.message || "Unknown error";
   if (msg.includes("://")) return "Connection failed";
   // axios: "maxContentLength size of 52428800 exceeded" — say it in plain words
-  if (/maxContentLength|maxBodyLength/.test(msg)) return "Playlist too big (over 50 MB)";
+  if (/maxContentLength|maxBodyLength/.test(msg)) return "Playlist too big";
   return maskIps(maskHosts(msg)).slice(0, 100);
 }
 

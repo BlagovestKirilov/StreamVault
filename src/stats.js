@@ -380,6 +380,8 @@ function providerErrorKey(e) {
   if (/EPROTO|wrong version number|SSL routines/i.test(msg)) return "https_mismatch";
   // Response over the 50 MB download limit (a huge playlist)
   if (/maxContentLength|maxBodyLength/.test(msg)) return "too_big";
+  // The link answered with something that has no line breaks (m3u.js guardPlaylist)
+  if (/^Not a playlist/.test(msg)) return "not_playlist";
   if (/Invalid or blocked URL|ENOTFOUND|EAI_AGAIN|ECONNREFUSED/i.test(msg)) return "bad_address";
   if (/timeout|ETIMEDOUT|ECONNRESET|socket hang up/i.test(msg)) return "timeout";
   return "other";

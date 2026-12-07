@@ -73,7 +73,7 @@ describe("safeError", () => {
   });
 
   test("explains a download over the size limit", () => {
-    expect(safeError(new Error("maxContentLength size of 52428800 exceeded"))).toBe("Playlist too big (over 50 MB)");
+    expect(safeError(new Error("maxContentLength size of 52428800 exceeded"))).toBe("Playlist too big");
   });
 });
 
