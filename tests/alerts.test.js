@@ -57,9 +57,27 @@ describe("crash detection across restarts", () => {
 
   test("a run that never stopped normally (out-of-memory kill) is reported on the next start", () => {
     const d = dir();
-    checkPreviousRun(d, new Date("2026-11-27T01:00:00Z"));
-    const text = checkPreviousRun(d);
-    expect(text).toBe("StreamVault restarted — the previous run (started 2026-11-27T01:00:00.000Z) stopped without a normal shutdown (likely killed for using too much memory). Not a deploy.");
+    checkPreviousRun(d, new Date("2026-12-04T19:54:34Z")); // started by a deploy
+    const text = checkPreviousRun(d, new Date("2026-12-07T18:08:15Z")); // comes back up after the kill
+    // When it happened and how long it had run (not the start date, which read like the crash date)
+    expect(text).toBe("StreamVault restarted at 2026-12-07 18:08 UTC — it stopped without a normal shutdown (likely killed for using too much memory) after running 2 days 22 h. Not a deploy.");
+  });
+
+  test.each([
+    ["2026-12-07T12:00:00Z", "2026-12-07T17:12:40Z", "5 h 12 min"],
+    ["2026-12-07T12:00:00Z", "2026-12-07T12:03:59Z", "3 min"],
+    ["2026-12-06T12:00:00Z", "2026-12-07T12:30:00Z", "1 day 0 h"],
+  ])("uptime from %s to %s reads '%s'", (from, to, ran) => {
+    const d = dir();
+    checkPreviousRun(d, new Date(from));
+    expect(checkPreviousRun(d, new Date(to))).toContain(` after running ${ran}. Not a deploy.`);
+  });
+
+  test("an unknown start time just leaves the uptime out", () => {
+    const d = dir();
+    fs.writeFileSync(path.join(d, MARKER), JSON.stringify({ state: "running" }));
+    expect(checkPreviousRun(d, new Date("2026-12-07T18:08:15Z")))
+      .toBe("StreamVault restarted at 2026-12-07 18:08 UTC — it stopped without a normal shutdown (likely killed for using too much memory). Not a deploy.");
   });
 
   test("an uncaught exception names its (masked) reason on the next start", () => {
@@ -67,7 +85,7 @@ describe("crash detection across restarts", () => {
     checkPreviousRun(d);
     markCrashed(d, new Error("connect ECONNREFUSED 203.0.113.7:8080"));
     const text = checkPreviousRun(d);
-    expect(text).toMatch(/crashed: connect ECONNREFUSED 203\.0\.113\.x\. Not a deploy\.$/);
+    expect(text).toMatch(/ — it crashed: connect ECONNREFUSED 203\.0\.113\.x after running \d+ min\. Not a deploy\.$/);
     expect(text).not.toMatch(/203\.0\.113\.7/);
   });
 

@@ -86,6 +86,18 @@ function writeMarker(dir, state) {
   }
 }
 
+// "2 days 22 h" / "5 h 12 min" / "3 min"; "" when the start time is unknown
+function ranFor(startedAt, now) {
+  const ms = now - new Date(startedAt);
+  if (!Number.isFinite(ms) || ms < 0) return "";
+  const min = Math.floor(ms / 60000);
+  const days = Math.floor(min / 1440);
+  const hours = Math.floor((min % 1440) / 60);
+  if (days > 0) return `${days} day${days === 1 ? "" : "s"} ${hours} h`;
+  if (hours > 0) return `${hours} h ${min % 60} min`;
+  return `${min} min`;
+}
+
 // On start: alert if the previous run didn't stop normally, then mark this one running
 function checkPreviousRun(dir, now = new Date()) {
   const prev = readMarker(dir);
@@ -94,7 +106,13 @@ function checkPreviousRun(dir, now = new Date()) {
   const why = prev.state === "crashed"
     ? `crashed: ${prev.reason}`
     : "stopped without a normal shutdown (likely killed for using too much memory)";
-  const text = `StreamVault restarted — the previous run (started ${prev.startedAt}) ${why}. Not a deploy.`;
+  // Says WHEN it happened (this start, seconds after the stop) and how long it had
+  // run — the earlier text only named the previous run's start, which read like the
+  // date of the crash
+  const at = `${now.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  const ran = ranFor(prev.startedAt, now);
+  const after = ran ? " after running " + ran : "";
+  const text = `StreamVault restarted at ${at} — it ${why}${after}. Not a deploy.`;
   console.warn(`[ALERT] ${text}`);
   alert("crash", text);
   return text;
