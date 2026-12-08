@@ -794,6 +794,22 @@ body {
 .limit-dialog .result-btns { flex-wrap: wrap; }
 .limit-dialog .btn-sm { flex: 1 1 150px; white-space: nowrap; }
 .btn-choose { background: var(--accent); color: #fff; }
+/* The quiet way on when nothing is picked: a text link under the main button */
+.limit-skip {
+  display: block;
+  margin: 12px auto 0;
+  padding: 6px 8px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.limit-skip:hover { color: var(--text); }
+.limit-skip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.limit-skip[hidden], .limit-dialog .btn-sm[hidden] { display: none; }
 .btn-choose:active { opacity: 0.85; }
 .btn-choose:focus-visible, .limit-dialog .btn-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 

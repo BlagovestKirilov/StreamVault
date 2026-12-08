@@ -220,6 +220,8 @@
         <button type="button" class="btn-sm btn-choose" id="limitChoose" onclick="closeLimitDialog()">Choose categories</button>
         <button type="button" class="btn-sm btn-copy" id="limitGo" onclick="confirmOverLimit()">Install anyway</button>
       </div>
+      <!-- Nothing picked on a big list: going on is possible, but not the main button -->
+      <button type="button" class="limit-skip" id="limitSkip" onclick="confirmOverLimit()" hidden>Install without choosing</button>
     </div>
   </dialog>
 

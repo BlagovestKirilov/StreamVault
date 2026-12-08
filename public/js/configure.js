@@ -523,7 +523,15 @@ async function loadXtreamCounts(body) {
     countState = 'ready';
     renderCategoryList(); // the counts appear next to the names
   }
-  renderLimit();
+  renderSelectedTags(); // the counter under the list, and the "None selected" line above it
+}
+
+// Above the list, with nothing ticked: all categories show — unless the list is
+// over the channel limit (then the line under the list explains)
+function noneSelectedLabel() {
+  return countState === 'ready' && listTotal > channelLimit
+    ? 'None selected'
+    : `None selected — all ${allCategories.length} will show`;
 }
 
 // The line under the category list
@@ -545,16 +553,25 @@ function renderLimit() {
   }
   const n = selectedChannels();
   const over = n > channelLimit;
-  const all = selectedCategories.size === 0;
+  const none = selectedCategories.size === 0;
   box.classList.toggle('over', over);
-  fill.style.width = `${Math.min(100, Math.round(n / channelLimit * 100))}%`;
-  const count = document.createElement('b');
-  count.textContent = all ? `${fmt(n)} channels in this list.` : `${fmt(n)} channels selected.`;
+  // The bar is the selection: empty when nothing is picked (not "full" because
+  // nothing picked means the whole list)
+  fill.style.width = none ? '0' : `${Math.min(100, Math.round(n / channelLimit * 100))}%`;
+  const lead = document.createElement('b');
   let rest;
-  if (!over) rest = ` StreamVault shows up to ${limit}.`;
-  else if (all) rest = ` StreamVault shows the first ${limit} — pick the categories you watch.`;
-  else rest = ` StreamVault shows the first ${limit}, in the order of your categories — pick fewer to choose which.`;
-  text.replaceChildren(count, rest);
+  if (none) {
+    lead.textContent = 'Nothing picked.';
+    rest = over
+      ? ` This list has ${fmt(n)} channels and StreamVault shows ${limit} — pick the categories you watch.`
+      : ` All ${fmt(n)} channels will show.`;
+  } else {
+    lead.textContent = `${fmt(n)} channels selected.`;
+    rest = over
+      ? ` StreamVault shows the first ${limit}, in the order of your categories — pick fewer to choose which.`
+      : ` StreamVault shows up to ${limit}.`;
+  }
+  text.replaceChildren(lead, rest);
 }
 
 // Before Install / Save changes: true = the question was shown, wait for the answer
@@ -562,14 +579,28 @@ let confirmedOver = ''; // the selection the user already said "anyway" to
 function askAboutLimit() {
   if (!overLimit() || confirmedOver === setupKey()) return false;
   const n = selectedChannels();
-  const saving = document.getElementById('btnInstallText').textContent === 'Save changes';
+  const none = selectedCategories.size === 0;
+  const verb = document.getElementById('btnInstallText').textContent === 'Save changes' ? 'Save' : 'Install';
   const first = document.createElement('b');
-  first.textContent = selectedCategories.size === 0
-    ? `This list has ${fmt(n)} channels and no categories are picked. `
-    : `Your categories have ${fmt(n)} channels. `;
-  const rest = `StreamVault shows the first ${fmt(channelLimit)}, in the order of your categories. The other ${fmt(n - channelLimit)} won't appear in your app.`;
+  let rest;
+  if (none) {
+    // Nothing picked on a big list: the result would be the first 10,000 from A to
+    // Z — nobody's choice. So the way on is quiet and picking is the main button.
+    document.getElementById('limitTitle').textContent = 'Pick your categories first';
+    first.textContent = `This list has ${fmt(n)} channels. `;
+    rest = `StreamVault shows ${fmt(channelLimit)}. With nothing picked that is the first ${fmt(channelLimit)} in A–Z order of the categories, not the ones you watch.`;
+  } else {
+    document.getElementById('limitTitle').textContent = 'More channels than StreamVault shows';
+    first.textContent = `Your categories have ${fmt(n)} channels. `;
+    rest = `StreamVault shows the first ${fmt(channelLimit)}, in the order of your categories. The other ${fmt(n - channelLimit)} won't appear in your app.`;
+  }
   document.getElementById('limitText').replaceChildren(first, rest);
-  document.getElementById('limitGo').textContent = saving ? 'Save anyway' : 'Install anyway';
+  const go = document.getElementById('limitGo');
+  const skip = document.getElementById('limitSkip');
+  go.textContent = `${verb} anyway`;
+  skip.textContent = `${verb} without choosing`;
+  go.hidden = none;
+  skip.hidden = !none;
   const dialog = document.getElementById('limitDialog');
   limitAnswered = false;
   if (typeof dialog.showModal === 'function') dialog.showModal();
@@ -746,7 +777,7 @@ function renderSelectedTags(focus) {
   container.innerHTML = '';
   document.getElementById('catCount').textContent = selectedCategories.size > 0
     ? `${selectedCategories.size} of ${allCategories.length} selected`
-    : `None selected — all ${allCategories.length} will show`;
+    : noneSelectedLabel();
   if (selectedCategories.size === 0) return;
   if (selectedCategories.size === 1) {
     const [id] = selectedCategories;
