@@ -571,33 +571,65 @@ function askAboutLimit() {
   document.getElementById('limitText').replaceChildren(first, rest);
   document.getElementById('limitGo').textContent = saving ? 'Save anyway' : 'Install anyway';
   const dialog = document.getElementById('limitDialog');
+  limitAnswered = false;
   if (typeof dialog.showModal === 'function') dialog.showModal();
   else dialog.setAttribute('open', '');
   document.getElementById('limitChoose').focus();
+  reportLimitChoice('shown');
   return true;
 }
 
-// "Choose categories", ×/Esc or a tap outside: back to the list, nothing saved
-function closeLimitDialog() {
+// Counted on the server (a number per day, nothing about the user or selection):
+// how often the question is shown and what people choose. Never waited for.
+function reportLimitChoice(choice) {
+  fetch('/api/limit-choice', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ choice }),
+    keepalive: true
+  }).catch(() => {}); // the count is not worth an error
+}
+
+let limitAnswered = false; // "anyway" was pressed (so closing is not "back")
+function hideLimitDialog() {
   const dialog = document.getElementById('limitDialog');
   if (typeof dialog.close === 'function') dialog.close();
   else dialog.removeAttribute('open');
+  // Called directly, like the result dialog: not left to when (or whether) the
+  // browser fires the dialog's close event. Counted once either way.
+  limitDialogClosed();
+}
+
+// Closed without "anyway" — "Choose categories", Esc or a tap outside: back to the
+// list, nothing saved
+function limitDialogClosed() {
+  if (limitAnswered) return;
+  limitAnswered = true; // counted once
+  reportLimitChoice('back');
   const search = document.getElementById('catSearch');
   search.scrollIntoView({ block: 'center' });
   search.focus();
 }
 
+// "Choose categories"
+function closeLimitDialog() {
+  hideLimitDialog();
+}
+
 // "Install anyway" / "Save anyway": remember the answer for this selection and go on
 function confirmOverLimit() {
   confirmedOver = setupKey();
-  const dialog = document.getElementById('limitDialog');
-  if (typeof dialog.close === 'function') dialog.close();
-  else dialog.removeAttribute('open');
+  limitAnswered = true;
+  reportLimitChoice('anyway');
+  hideLimitDialog();
   void install();
 }
 
-document.getElementById('limitDialog').addEventListener('click', (event) => {
-  if (event.target === event.currentTarget) closeLimitDialog(); // the dimmed area
+const limitDialog = document.getElementById('limitDialog');
+limitDialog.addEventListener('cancel', limitDialogClosed); // Esc
+limitDialog.addEventListener('close', limitDialogClosed);
+limitDialog.addEventListener('click', (event) => {
+  if (event.target === limitDialog) hideLimitDialog(); // the dimmed area
 });
 
 // Background check for an installed setup opened from an app's Configure:

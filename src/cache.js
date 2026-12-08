@@ -292,22 +292,23 @@ function m3uCacheKey(config) {
   return groups.length ? `${config.url}\u0001${groups.join("\u0001")}` : config.url;
 }
 
-// M3U playlists cut at the 10,000-live-channel cap (m3u.js MAX_LIVE_CHANNELS): how
-// many DIFFERENT playlists a day (history cutM3uLists), to decide whether the cap
-// should be higher — a playlist refreshes every 10 min and would otherwise count
-// again each time. Kept as a one-way hash of the link, in memory only.
+// Lists cut at the 10,000-channel limit: how many DIFFERENT ones a day (history
+// cutM3uLists / cutXtreamLists) — a list is reloaded many times a day and would
+// otherwise count again each time. Kept as a one-way hash, in memory only.
 let cutDay = "";
-const cutPlaylists = new Set();
-function noteCutM3u(url) {
+const cutLists = new Set();
+// counter: "cutM3uLists" (id = the playlist link) or "cutXtreamLists" (id = the
+// setup's cache key: server + login + categories)
+function noteCutList(counter, id) {
   const day = todayKey();
   if (day !== cutDay) {
     cutDay = day;
-    cutPlaylists.clear();
+    cutLists.clear();
   }
-  const key = crypto.createHash("sha256").update(String(url)).digest("hex").slice(0, 16);
-  if (cutPlaylists.has(key)) return;
-  cutPlaylists.add(key);
-  countToday("cutM3uLists");
+  const key = `${counter}:${crypto.createHash("sha256").update(String(id)).digest("hex").slice(0, 16)}`;
+  if (cutLists.has(key)) return;
+  cutLists.add(key);
+  countToday(counter);
 }
 
 async function getCachedM3U(config) {
@@ -315,7 +316,7 @@ async function getCachedM3U(config) {
   const key = m3uCacheKey(config);
   const load = () => once(`m3u:${key}`, () => withFailureCache(`m3u:${key}`, async () => {
     const data = await withDownloadSlot(() => m3u.parseM3U(config.url, groups), "m3u");
-    if (data?.cut) noteCutM3u(config.url);
+    if (data?.cut) noteCutList("cutM3uLists", config.url);
     setCappedList(m3uCache, key, { data, ts: Date.now() }, M3U_CACHE_MAX);
     return data;
   }));
@@ -453,5 +454,5 @@ module.exports = {
   accountCache, setCapped, touch, inflight, once, MAX_PARALLEL_DOWNLOADS, downloadsRunningNow,
   downloadQueue, withDownloadSlot, failCache, withFailureCache, handleProviderError, usableEntry,
   m3uCacheKey, getCachedM3U, setCappedList, CHANNEL_BUDGET, HEAP_WARN_MB, HEAP_CRIT_MB, memStats, checkMemory, waitForMemory,
-  noteFreeze, describeLoads,
+  noteFreeze, describeLoads, noteCutList,
 };

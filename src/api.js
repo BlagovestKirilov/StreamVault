@@ -362,6 +362,18 @@ function registerApiRoutes(app, { linkStore, parseConfigPath, extractConfig, lim
     }
   });
 
+  // --- API: the "over the limit" question on the configure page ---
+  // Counts per day how often it was shown and what people chose: back to the
+  // categories, or Install / Save anyway (history limitShown / limitBack /
+  // limitAnyway). Numbers only — nothing about the user or the selection.
+  const LIMIT_CHOICES = { shown: "limitShown", back: "limitBack", anyway: "limitAnyway" };
+  app.post("/api/limit-choice", limitConfig, (req, res) => {
+    const counter = Object.hasOwn(LIMIT_CHOICES, req.body.choice) ? LIMIT_CHOICES[req.body.choice] : null;
+    if (!counter) return res.status(400).json({ ok: false });
+    countToday(counter);
+    res.json({ ok: true });
+  });
+
   // --- API: List M3U groups (configure page group picker) ---
   // Counts only — no channels are kept in memory, and concurrent clicks share one download
   app.post("/api/m3u-groups", limitProviderChecks, async (req, res) => {

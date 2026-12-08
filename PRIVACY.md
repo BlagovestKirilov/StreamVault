@@ -43,6 +43,8 @@ kind of one-way code (the link itself, which contains your login, is never store
 
 When you save with two or more categories, StreamVault counts how many home rows you chose (0–8) and whether you changed their order — numbers per day only, never which categories. The same one-way setup code is used to count, per day, how many setups in use chose fewer than 8 home rows.
 
+StreamVault shows at most 10,000 channels per setup. It counts, per day, how many channel lists were longer than that, and — when the configure page asks about a selection over the limit — how often the question was shown and whether people went back to their categories or continued. Numbers only: nothing about you, your provider or which categories you picked.
+
 When you open the configure page, StreamVault counts the language your browser prefers (just the language, for example "fr") — a number per day, to decide which languages the page should come in.
 
 If your app loads StreamVault without settings, StreamVault counts which kind of app it is (for example Nuvio or Stremio — from its User-Agent, only the app family is kept) and whether the "Set up StreamVault first" tile was opened — numbers per day only.

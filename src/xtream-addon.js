@@ -8,11 +8,10 @@ const { trimTrailingSlashes } = require("./urlguard");
 const { withinMs, safeError } = require("./util");
 const { ACCOUNT_WAIT_MS } = require("./notices");
 const { isCodeBug, reportBug } = require("./alerts");
-const { countToday } = require("./stats");
 const {
   m3uCache, xtreamCache, XTREAM_CACHE_TTL, XTREAM_CACHE_MAX, ACCOUNT_CACHE_MAX, ACCOUNT_CACHE_TTL, ACCOUNT_RETRY_MS,
   XTREAM_STALE_MS, ACCOUNT_STALE_MS, EPG_CACHE_TTL, EPG_CACHE_MAX, epgCache, accountCache,
-  setCapped, setCappedList, touch, once, withDownloadSlot, failCache, withFailureCache, usableEntry, m3uCacheKey,
+  setCapped, setCappedList, touch, once, withDownloadSlot, failCache, withFailureCache, usableEntry, m3uCacheKey, noteCutList,
 } = require("./cache");
 const {
   makePosterUrl, channelPoster, cleanName, catalogView, channelTitle, sortChannelsAsync, prepareCatalogView,
@@ -169,7 +168,7 @@ async function loadXtreamCatalog(config, type, categoryIds, cacheKey) {
   await sortChannelsAsync(result, pickedNames);
   if (cutFrom) {
     result.length = MAX_XTREAM_CHANNELS; // after the sort: the user's categories first
-    countToday("cutXtreamLists");
+    noteCutList("cutXtreamLists", cacheKey); // each setup once a day, like M3U
     console.warn(`[LIST] Xtream list of ${cutFrom} channels cut to ${MAX_XTREAM_CHANNELS}`);
   }
   await prepareCatalogView(result);

@@ -504,6 +504,11 @@ describe("Xtream channel limit", () => {
     expect(meta.body.meta.description).toMatch(/shows the first 10,000 .*pick only the categories you watch/);
     const page2 = await request(app).get(`/${cfg}/catalog/tv/iptv_live/skip=100.json`);
     expect(page2.body.metas.some(m => m.id === "iptv_notice_list_cut")).toBe(false);
+    // The same list loaded again (its cache ran out) is not counted a second time that day
+    const { xtreamCache } = require("../src/cache");
+    xtreamCache.clear();
+    await request(app).get(`/${cfg}/catalog/tv/iptv_live.json`);
+    expect(dayRow().cutXtreamLists).toBe(before + 1);
   }, 30000);
 
   test("over the limit with picked categories: the user's order decides what is kept", async () => {
@@ -575,5 +580,25 @@ describe("M3U playlist cut at the limit shows the same tile", () => {
     jest.spyOn(m3uMod, "parseM3U").mockResolvedValue(m3uMod.parseM3UContent(playlist));
     const res = await request(app).get(`/${enc({ t: "m3u", m: "http://not-cut.example.com/l.m3u" })}/catalog/tv/iptv_live.json`);
     expect(res.body.metas.some(m => m.id === "iptv_notice_list_cut")).toBe(false);
+  });
+});
+
+describe("the 'over the limit' question is counted", () => {
+  const { dayRow } = require("../src/stats");
+
+  test("shown / back / anyway each count once per request; anything else is refused", async () => {
+    const before = { ...dayRow() };
+    const send = (choice) => request(app).post("/api/limit-choice").send({ choice });
+    expect((await send("shown")).body).toEqual({ ok: true });
+    await send("shown");
+    await send("back");
+    await send("anyway");
+    expect(dayRow().limitShown).toBe((before.limitShown || 0) + 2);
+    expect(dayRow().limitBack).toBe((before.limitBack || 0) + 1);
+    expect(dayRow().limitAnyway).toBe((before.limitAnyway || 0) + 1);
+    for (const bad of ["toString", "launches", "", undefined]) {
+      expect((await send(bad)).status).toBe(400);
+    }
+    expect(dayRow().launches).toBe(before.launches); // no other counter can be reached through it
   });
 });
