@@ -776,6 +776,9 @@ body {
 
 /* The "over the limit" question before Install / Save: the same dialog, amber */
 .limit-dialog {
+  /* Lined up with the page's fields, like the toast: 16px page margin + 20px card
+     padding on phones, 432px (the 480px card minus its padding) on bigger screens */
+  width: min(432px, calc(100vw - 72px));
   background-image: none;
   border-color: var(--warn);
 }
@@ -787,6 +790,9 @@ body {
   margin-bottom: 16px;
 }
 .limit-text b { font-weight: 600; }
+/* Side by side where both labels fit on one line, stacked on narrow phones */
+.limit-dialog .result-btns { flex-wrap: wrap; }
+.limit-dialog .btn-sm { flex: 1 1 150px; white-space: nowrap; }
 .btn-choose { background: var(--accent); color: #fff; }
 .btn-choose:active { opacity: 0.85; }
 .btn-choose:focus-visible, .limit-dialog .btn-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
