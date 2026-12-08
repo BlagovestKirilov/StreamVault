@@ -114,12 +114,17 @@ function uniqueStreams(items) {
   });
 }
 
-// Xtream lists have no natural limit (M3U: MAX_LIVE_CHANNELS 10,000). Real lists
-// reach ~58k (week of 28 Nov); 100k cuts nobody today and stops abnormal lists
-// (2026-11-27: 584,674 channels from a provider ignoring the category). Over it,
-// the first channels are kept — the user's picked categories in pick order — and
-// the catalog's first tile says so (list_cut). Counted per day as cutXtreamLists.
-const MAX_XTREAM_CHANNELS = 100_000;
+// Channel limit, the same as M3U's (MAX_LIVE_CHANNELS): at most 10,000 channels per
+// setup (owner's decision 2026-12-08; real Xtream lists reach ~58k, so bigger lists
+// are cut). The list is sorted first and THEN cut, so "the first 10,000" is the
+// user's picked categories in pick order — or, with none picked, categories A–Z —
+// not the provider's order. The configure page shows the channel counts and asks
+// before saving a selection over the limit; in the apps the catalog's first tile
+// says so (list_cut). Counted per day as cutXtreamLists.
+const MAX_XTREAM_CHANNELS = 10_000;
+// Before any processing: stops abnormal lists (2026-11-27: 584,674 channels from a
+// provider ignoring the category) from being sorted at all
+const MAX_XTREAM_PROCESSED = 100_000;
 
 async function loadXtreamCatalog(config, type, categoryIds, cacheKey) {
   // Category names (for the genre filter) are fetched alongside; failure just means no genres
@@ -134,11 +139,7 @@ async function loadXtreamCatalog(config, type, categoryIds, cacheKey) {
   // Guard: API may return an object/error instead of an array
   if (!Array.isArray(items)) items = [];
   const cutFrom = items.length > MAX_XTREAM_CHANNELS ? items.length : 0;
-  if (cutFrom) {
-    items = items.slice(0, MAX_XTREAM_CHANNELS);
-    countToday("cutXtreamLists");
-    console.warn(`[LIST] Xtream list of ${cutFrom} channels cut to ${MAX_XTREAM_CHANNELS}`);
-  }
+  if (items.length > MAX_XTREAM_PROCESSED) items = items.slice(0, MAX_XTREAM_PROCESSED);
 
   const categoryNames = new Map(
     (Array.isArray(categories) ? categories : []).map(c => [String(c.category_id), c.category_name])
@@ -166,6 +167,11 @@ async function loadXtreamCatalog(config, type, categoryIds, cacheKey) {
   // In steps, letting other requests through (a big list blocked the server 8-9 s);
   // the tile view too, so the first request doesn't build it
   await sortChannelsAsync(result, pickedNames);
+  if (cutFrom) {
+    result.length = MAX_XTREAM_CHANNELS; // after the sort: the user's categories first
+    countToday("cutXtreamLists");
+    console.warn(`[LIST] Xtream list of ${cutFrom} channels cut to ${MAX_XTREAM_CHANNELS}`);
+  }
   await prepareCatalogView(result);
   // Picked categories by name, in pick order (home rows come from the first ones)
   result.pickedCategories = pickedNames;

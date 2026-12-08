@@ -10,6 +10,7 @@
   --green: #34d399;
   --green-bg: rgba(52, 211, 153, 0.08);
   --red: #f87171;
+  --warn: #f5b942; /* over the channel limit: a heads-up, not an error */
   --text: #f0f0f5;
   --muted: #7a7a9e;
   --input-bg: #0e0e20;
@@ -301,6 +302,35 @@ body {
 }
 .cat-tools button:hover { color: var(--accent-hover); }
 
+/* Channels in the selection against the 10,000 StreamVault shows: a thin bar and
+   one line. Quiet while within the limit, amber once over it. */
+.cat-limit { margin-top: 10px; }
+.cat-limit-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--input-bg);
+  overflow: hidden;
+}
+.cat-limit-bar span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.cat-limit p {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.cat-limit p b { color: var(--text); font-weight: 600; }
+.cat-limit.over .cat-limit-bar span { background: var(--warn); }
+.cat-limit.over p b { color: var(--warn); }
+@media (prefers-reduced-motion: no-preference) {
+  .cat-limit-bar span { transition-property: width, background-color; transition-duration: 0.2s; }
+}
+
 .cat-list {
   margin-top: 8px;
   max-height: 200px;
@@ -337,7 +367,7 @@ body {
 .cat-item:active { background: rgba(124,92,252,0.15); }
 .cat-item.selected {
   color: var(--text);
-  background: #191938;
+  background: var(--input-focus); /* #191938 in the dark theme (as before); was fixed dark, unreadable in the light theme */
 }
 .cat-item .cat-check {
   width: 18px;
@@ -744,6 +774,23 @@ body {
 }
 .btn-open:active { opacity: 0.8; }
 
+/* The "over the limit" question before Install / Save: the same dialog, amber */
+.limit-dialog {
+  background-image: none;
+  border-color: var(--warn);
+}
+.limit-title { color: var(--warn); padding-right: 0; }
+.limit-text {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--text);
+  margin-bottom: 16px;
+}
+.limit-text b { font-weight: 600; }
+.btn-choose { background: var(--accent); color: #fff; }
+.btn-choose:active { opacity: 0.85; }
+.btn-choose:focus-visible, .limit-dialog .btn-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 #restartHint { white-space: pre-line; } /* savedHint's second line (Nuvio) */
 .result-hint {
   margin-top: 12px;
@@ -848,6 +895,7 @@ html.light {
   --green: #16a34a;
   --green-bg: rgba(22, 163, 74, 0.08);
   --red: #dc2626;
+  --warn: #b45309;
   --text: #1a1a2e;
   --muted: #6b6b8a;
   --input-bg: #eeeef5;

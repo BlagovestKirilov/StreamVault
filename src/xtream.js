@@ -74,6 +74,27 @@ async function getLiveStreams(config, categoryId, { signal } = {}) {
   return readLiveStreamList(response.data, signal);
 }
 
+// Live channels per category, counted while the whole list downloads — nothing is
+// kept in memory. For the configure page: counts next to the categories, and the
+// warning when the selection is over the channel limit. Keyed by category_id ("" =
+// no category); a provider with an absurd number of categories is capped.
+const MAX_COUNTED_CATEGORIES = 5000;
+async function countLiveStreams(config) {
+  const url = `${baseUrl(config)}&action=get_live_streams`;
+  const response = await withSchemeFallback(url, async (u) => {
+    await assertExternalUrl(u);
+    return retryOnClosedConnection(() => client.get(u, { responseType: "stream" }));
+  });
+  const byCategory = new Map();
+  let total = 0;
+  await readLiveStreamList(response.data, undefined, (channel) => {
+    total++;
+    const id = String(channel?.category_id ?? "");
+    if (byCategory.has(id) || byCategory.size < MAX_COUNTED_CATEGORIES) byCategory.set(id, (byCategory.get(id) || 0) + 1);
+  });
+  return { total, byCategory: Object.fromEntries(byCategory) };
+}
+
 // A provider's full channel list can be a 50 MB JSON array. Parsed in one go it
 // briefly took 300–500 MB of memory (and crashed the 1 GB machine, 2026-11-21).
 // Read as it downloads instead: each channel is parsed on its own and only the
@@ -147,7 +168,7 @@ function createArraySplitter(onItem) {
   };
 }
 
-function readLiveStreamList(stream, signal) {
+function readLiveStreamList(stream, signal, onChannel) {
   return new Promise((resolve, reject) => {
     const decoder = new StringDecoder("utf8");
     const items = [];
@@ -163,7 +184,9 @@ function readLiveStreamList(stream, signal) {
       }
       // Our own code, outside the guard: a bug here is reported, not taken for a broken list
       try {
-        items.push(pickLiveFields(channel));
+        // onChannel: just look at each channel (counting) — nothing is kept
+        if (onChannel) onChannel(channel);
+        else items.push(pickLiveFields(channel));
       } catch (e) {
         reportBug("reading an Xtream channel list", e);
         fail(`StreamVault could not read the channel list: ${e.message}`);
@@ -264,6 +287,7 @@ module.exports = {
   getAccountInfo,
   getLiveCategories,
   getLiveStreams,
+  countLiveStreams,
   readLiveStreamList,
   getShortEPG,
   getEpgTable,

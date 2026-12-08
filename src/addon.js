@@ -788,6 +788,8 @@ async function catalogHandler(req, res) {
       ({ metas, notice } = await xtreamCatalogAndNotice(config, type, skip, Boolean(extra.search?.trim()) || !mainRow));
     } else if (config.type === "m3u") {
       metas = await getM3UCatalog(config, type);
+      // A playlist cut at the channel limit: the same first tile as Xtream (first page of the main row, not search)
+      if (metas.cutFrom && skip === 0 && mainRow && !extra.search?.trim()) notice = noticeMeta("list_cut", type);
     }
     const mixedCountries = keepsTags(metas);
     metas = catalogView(metas).display;

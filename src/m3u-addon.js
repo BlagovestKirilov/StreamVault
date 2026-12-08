@@ -27,6 +27,7 @@ async function getM3UCatalog(config, type) {
       logo: ch.logo,
       genres: [ch.group],
     })), config.groups || []);
+    if (data.cut) catalog.cutFrom = true; // more live channels than the cap: the catalog's first tile says so
     m3uCatalogs.set(data, catalog);
   }
   return catalog;

@@ -28,7 +28,7 @@ const {
 } = require("./stats");
 const { once, withDownloadSlot } = require("./cache");
 const { accountProblem } = require("./notices");
-const { forceRefresh } = require("./xtream-addon");
+const { forceRefresh, MAX_XTREAM_CHANNELS } = require("./xtream-addon");
 
 // --- API: Encrypt config for secure URL ---
 const ALLOWED_CONFIG_KEYS = new Set(["t", "s", "u", "p", "m", "c", "z", "g", "r"]);
@@ -338,6 +338,27 @@ function registerApiRoutes(app, { linkStore, parseConfigPath, extractConfig, lim
       res.json({ live });
     } catch (e) {
       res.status(500).json({ error: safeError(e) });
+    }
+  });
+
+  // --- API: channels per Xtream category (configure page: counts + limit warning) ---
+  // Asked in the background after a successful test, so the test itself stays fast.
+  // The whole list is downloaded once and only counted; concurrent requests for the
+  // same login share it. Any failure just means "no counts" for the page.
+  app.post("/api/xtream-counts", limitProviderChecks, async (req, res) => {
+    try {
+      const { server, username, password } = normalizeXtreamLogin(req.body.server, req.body.username, req.body.password);
+      if (!server || !username || !password) {
+        return res.status(400).json({ ok: false, error: "Missing credentials." });
+      }
+      if (!(await validateExternalUrl(server))) {
+        return res.status(400).json({ ok: false, error: "Invalid or blocked server URL." });
+      }
+      const config = { server: trimTrailingSlashes(server), username, password };
+      const counts = await once(`counts:${config.server}_${username}`, () => withDownloadSlot(() => xtream.countLiveStreams(config), "xtream counts"));
+      res.json({ ok: true, total: counts.total, counts: counts.byCategory, limit: MAX_XTREAM_CHANNELS });
+    } catch (e) {
+      res.json({ ok: false, error: safeError(e) });
     }
   });
 

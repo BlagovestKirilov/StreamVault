@@ -11,7 +11,7 @@ const { makePosterUrl } = require("./catalog");
 const NOTICES = {
   list_cut: {
     name: "Very big channel list",
-    description: "Your provider's list has more than 100,000 channels, so StreamVault shows the first 100,000 (your categories in the order you picked them). To see the channels you watch, open Configure on StreamVault and pick only those categories.",
+    description: "Your list has more than 10,000 channels, so StreamVault shows the first 10,000 (your categories in the order you picked them). To choose which channels you get, open Configure on StreamVault and pick only the categories you watch — it shows how many channels each one has.",
   },
   category_gone: {
     name: "No channels in this category",

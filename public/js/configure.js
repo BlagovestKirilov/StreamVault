@@ -36,6 +36,8 @@ function setTab(t) {
   // Categories belong to one source — start fresh on switch
   allCategories = [];
   selectedCategories.clear();
+  countState = 'none';
+  listTotal = 0;
   document.getElementById('catSearch').value = '';
   document.getElementById('catSearchWrap').style.display = 'none';
   document.getElementById('catList').style.display = 'none';
@@ -230,6 +232,8 @@ async function runCheck(body) {
     }
     lastCheckKey = JSON.stringify(body);
     applyCategories(data);
+    // Not awaited: the test is done, the counts fill in when they arrive
+    if (body.type === 'xtream') void loadXtreamCounts(body);
   } else {
     lastCheckKey = null;
   }
@@ -241,6 +245,15 @@ function applyCategories(data) {
     ? data.categories.map(c => ({ id: String(c.category_id), name: c.category_name || '' }))
     : (data.groups || []).map(g => ({ id: g.name, name: g.name, count: g.count }));
   allCategories = items.sort((a, b) => a.name.localeCompare(b.name));
+  // Channel counts: M3U groups come with them; Xtream's are asked for separately
+  // (runCheck → loadXtreamCounts), so until they arrive the counter says "counting"
+  if (data.categories) {
+    countState = 'loading';
+    listTotal = 0;
+  } else {
+    countState = 'ready';
+    listTotal = allCategories.reduce((sum, c) => sum + (c.count || 0), 0);
+  }
   // Keep earlier choices that still exist (e.g. editing an installed setup)
   selectedCategories = new Set([...selectedCategories].filter(id => allCategories.some(c => c.id === id)));
   const show = allCategories.length > 0 ? 'block' : 'none';
@@ -385,6 +398,9 @@ async function install() {
   }
   const tz = viewerTimezone();
   if (tz) settings.z = tz;
+  // More channels than StreamVault shows: say so first. It only asks — "Install
+  // anyway" comes back here with the selection confirmed.
+  if (askAboutLimit()) return;
 
   const btn = document.getElementById('btnInstall');
   btn.classList.add('loading');
@@ -465,6 +481,124 @@ function showToast(msg, success) {
 // Normalised { id, name, count? }: Xtream id = category_id, M3U id = group-title
 let allCategories = [];
 let selectedCategories = new Set();
+
+// --- Channel limit: StreamVault shows at most this many channels per setup ---
+// (the same number as the server's MAX_XTREAM_CHANNELS / MAX_LIVE_CHANNELS).
+// The page counts the channels in the selection so nobody is surprised later:
+// a line under the category list, and a question before Install / Save changes.
+let channelLimit = 10000;
+let countState = 'none'; // 'none' | 'loading' | 'ready' | 'failed' (no counts: nothing is claimed)
+let listTotal = 0;       // live channels in the whole list
+const fmt = (n) => n.toLocaleString('en-US');
+
+// Channels the current selection has (nothing ticked = the whole list)
+function selectedChannels() {
+  if (selectedCategories.size === 0) return listTotal;
+  return allCategories.reduce((sum, c) => sum + (selectedCategories.has(c.id) ? c.count || 0 : 0), 0);
+}
+const overLimit = () => countState === 'ready' && selectedChannels() > channelLimit;
+
+// Xtream: channels per category, loaded after the test passed
+async function loadXtreamCounts(body) {
+  const key = JSON.stringify(body);
+  let data;
+  try {
+    const res = await fetch('/api/xtream-counts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    data = await res.json();
+  } catch {
+    // No answer: the page works without counts
+    data = { ok: false };
+  }
+  if (lastCheckKey !== key) return; // the details were changed meanwhile: these counts are for another list
+  if (!data.ok || !data.total) {
+    countState = 'failed';
+  } else {
+    if (data.limit > 0) channelLimit = data.limit;
+    for (const c of allCategories) c.count = data.counts[c.id] || 0;
+    listTotal = data.total;
+    countState = 'ready';
+    renderCategoryList(); // the counts appear next to the names
+  }
+  renderLimit();
+}
+
+// The line under the category list
+function renderLimit() {
+  const box = document.getElementById('catLimit');
+  if (!box) return;
+  const text = document.getElementById('catLimitText');
+  const fill = document.getElementById('catLimitFill');
+  box.hidden = allCategories.length === 0 || countState === 'none';
+  if (box.hidden) return;
+  const limit = fmt(channelLimit);
+  if (countState !== 'ready') {
+    box.classList.remove('over');
+    fill.style.width = '0';
+    text.textContent = countState === 'loading'
+      ? 'Counting channels…'
+      : `StreamVault shows up to ${limit} channels. Pick the categories you watch.`;
+    return;
+  }
+  const n = selectedChannels();
+  const over = n > channelLimit;
+  const all = selectedCategories.size === 0;
+  box.classList.toggle('over', over);
+  fill.style.width = `${Math.min(100, Math.round(n / channelLimit * 100))}%`;
+  const count = document.createElement('b');
+  count.textContent = all ? `${fmt(n)} channels in this list.` : `${fmt(n)} channels selected.`;
+  let rest;
+  if (!over) rest = ` StreamVault shows up to ${limit}.`;
+  else if (all) rest = ` StreamVault shows the first ${limit} — pick the categories you watch.`;
+  else rest = ` StreamVault shows the first ${limit}, in the order of your categories — pick fewer to choose which.`;
+  text.replaceChildren(count, rest);
+}
+
+// Before Install / Save changes: true = the question was shown, wait for the answer
+let confirmedOver = ''; // the selection the user already said "anyway" to
+function askAboutLimit() {
+  if (!overLimit() || confirmedOver === setupKey()) return false;
+  const n = selectedChannels();
+  const saving = document.getElementById('btnInstallText').textContent === 'Save changes';
+  const first = document.createElement('b');
+  first.textContent = selectedCategories.size === 0
+    ? `This list has ${fmt(n)} channels and no categories are picked. `
+    : `Your categories have ${fmt(n)} channels. `;
+  const rest = `StreamVault shows the first ${fmt(channelLimit)}, in the order of your categories. The other ${fmt(n - channelLimit)} won't appear in your app.`;
+  document.getElementById('limitText').replaceChildren(first, rest);
+  document.getElementById('limitGo').textContent = saving ? 'Save anyway' : 'Install anyway';
+  const dialog = document.getElementById('limitDialog');
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+  document.getElementById('limitChoose').focus();
+  return true;
+}
+
+// "Choose categories", ×/Esc or a tap outside: back to the list, nothing saved
+function closeLimitDialog() {
+  const dialog = document.getElementById('limitDialog');
+  if (typeof dialog.close === 'function') dialog.close();
+  else dialog.removeAttribute('open');
+  const search = document.getElementById('catSearch');
+  search.scrollIntoView({ block: 'center' });
+  search.focus();
+}
+
+// "Install anyway" / "Save anyway": remember the answer for this selection and go on
+function confirmOverLimit() {
+  confirmedOver = setupKey();
+  const dialog = document.getElementById('limitDialog');
+  if (typeof dialog.close === 'function') dialog.close();
+  else dialog.removeAttribute('open');
+  void install();
+}
+
+document.getElementById('limitDialog').addEventListener('click', (event) => {
+  if (event.target === event.currentTarget) closeLimitDialog(); // the dimmed area
+});
 
 // Background check for an installed setup opened from an app's Configure:
 // loads the category list (saved choices ticked) and unlocks Install
@@ -575,6 +709,7 @@ const categoryName = (id) => allCategories.find(c => c.id === id)?.name || id;
 
 function renderSelectedTags(focus) {
   updateButtons(); // categories, order or rows changed: Save changes may turn on or off
+  renderLimit();
   const container = document.getElementById('catSelected');
   container.innerHTML = '';
   document.getElementById('catCount').textContent = selectedCategories.size > 0

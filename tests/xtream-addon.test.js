@@ -461,7 +461,7 @@ describe("Xtream categories: provider ignores category_id", () => {
   });
 });
 
-// ─── Xtream channel limit (100,000) ───
+// ─── Channel limit: 10,000 per setup, for Xtream as for M3U ───
 
 describe("Xtream channel limit", () => {
   const xtream = require("../src/xtream");
@@ -469,41 +469,111 @@ describe("Xtream channel limit", () => {
   const { dayRow } = require("../src/stats");
   const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   afterEach(() => jest.restoreAllMocks());
-  const channels = (n) => Array.from({ length: n }, (_, i) => ({ stream_id: i + 1, name: `Ch ${i + 1}`, category_id: "1" }));
-  const setup = (server) => {
-    jest.spyOn(xtream, "getLiveCategories").mockResolvedValue([{ category_id: "1", category_name: "One" }]);
+  const pad = (n) => String(n).padStart(5, "0");
+  // The provider sends Beta's channels first, then Alpha's
+  const beta = Array.from({ length: 5000 }, (_, i) => ({ stream_id: 20000 + i, name: `B ${pad(i)}`, category_id: "2" }));
+  const alpha = Array.from({ length: 7000 }, (_, i) => ({ stream_id: 10000 + i, name: `A ${pad(i)}`, category_id: "1" }));
+  const setup = (server, picked = "") => {
+    jest.spyOn(xtream, "getLiveCategories").mockResolvedValue([{ category_id: "1", category_name: "Alpha" }, { category_id: "2", category_name: "Beta" }]);
     jest.spyOn(xtream, "getAccountInfo").mockResolvedValue(null);
-    return enc({ t: "xtream", s: server, u: "u", p: "p" });
+    jest.spyOn(xtream, "getLiveStreams").mockImplementation(async (_c, cat) => {
+      if (cat === "1") return alpha;
+      if (cat === "2") return beta;
+      return [...beta, ...alpha];
+    });
+    return enc({ t: "xtream", s: server, u: "u", p: "p", c: picked });
   };
+  const found = (cfg, name) => request(app).get(`/${cfg}/catalog/tv/iptv_live/search=${encodeURIComponent(name)}.json`).then(r => r.body.metas.some(m => m.name === name));
 
-  test("a list over the limit keeps the first 100,000, says so in the first tile, and is counted", async () => {
-    expect(MAX_XTREAM_CHANNELS).toBe(100000);
+  test("over the limit, nothing picked: sorted first, then cut — categories A–Z; tile, log and counter", async () => {
+    expect(MAX_XTREAM_CHANNELS).toBe(10000);
     const cfg = setup("http://huge.example.com");
-    jest.spyOn(xtream, "getLiveStreams").mockResolvedValue(channels(MAX_XTREAM_CHANNELS + 5));
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     const before = dayRow().cutXtreamLists || 0;
     const res = await request(app).get(`/${cfg}/catalog/tv/iptv_live.json`);
     expect(res.body.metas[0].id).toBe("iptv_notice_list_cut");
     expect(res.body.metas[0].name).toBe("⚠️ Very big channel list");
     expect(dayRow().cutXtreamLists).toBe(before + 1);
-    expect(warn).toHaveBeenCalledWith(`[LIST] Xtream list of ${MAX_XTREAM_CHANNELS + 5} channels cut to ${MAX_XTREAM_CHANNELS}`);
-    // The last kept channel is findable, the first cut one is not
-    const search = (n) => request(app).get(`/${cfg}/catalog/tv/iptv_live/search=Ch%20${n}.json`).then(r => r.body.metas.map(m => m.id));
-    expect(await search(MAX_XTREAM_CHANNELS)).toContain(`iptv_tv_${MAX_XTREAM_CHANNELS}`);
-    expect(await search(MAX_XTREAM_CHANNELS + 1)).not.toContain(`iptv_tv_${MAX_XTREAM_CHANNELS + 1}`);
-    // Its page explains what to do; later pages and search show no tile
+    expect(warn).toHaveBeenCalledWith("[LIST] Xtream list of 12000 channels cut to 10000");
+    // All of Alpha (7,000) and the first 3,000 of Beta — not the provider's order (Beta first)
+    expect(await found(cfg, "A 06999")).toBe(true);
+    expect(await found(cfg, "B 02999")).toBe(true);
+    expect(await found(cfg, "B 03000")).toBe(false);
+    // The tile's page says what to do; later pages and search show no tile
     const meta = await request(app).get(`/${cfg}/meta/tv/iptv_notice_list_cut.json`);
-    expect(meta.body.meta.description).toMatch(/pick only those categories/);
+    expect(meta.body.meta.description).toMatch(/shows the first 10,000 .*pick only the categories you watch/);
     const page2 = await request(app).get(`/${cfg}/catalog/tv/iptv_live/skip=100.json`);
     expect(page2.body.metas.some(m => m.id === "iptv_notice_list_cut")).toBe(false);
   }, 30000);
 
-  test("a list at the limit is untouched (no tile, not counted)", async () => {
-    const cfg = setup("http://atlimit.example.com");
-    jest.spyOn(xtream, "getLiveStreams").mockResolvedValue(channels(1000));
+  test("over the limit with picked categories: the user's order decides what is kept", async () => {
+    const cfg = setup("http://picked.example.com", "2,1"); // Beta first, then Alpha
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    await request(app).get(`/${cfg}/catalog/tv/iptv_live.json`);
+    expect(await found(cfg, "B 04999")).toBe(true);  // all 5,000 of Beta
+    expect(await found(cfg, "A 04999")).toBe(true);  // the first 5,000 of Alpha
+    expect(await found(cfg, "A 05000")).toBe(false);
+  }, 30000);
+
+  test("a list within the limit is untouched (no tile, not counted)", async () => {
+    const cfg = setup("http://within.example.com", "2"); // 5,000 channels
     const before = dayRow().cutXtreamLists || 0;
     const res = await request(app).get(`/${cfg}/catalog/tv/iptv_live.json`);
     expect(res.body.metas.some(m => m.id === "iptv_notice_list_cut")).toBe(false);
     expect(dayRow().cutXtreamLists || 0).toBe(before);
+    expect(await found(cfg, "B 04999")).toBe(true);
+  });
+});
+
+describe("channels per Xtream category (configure page)", () => {
+  const { Readable } = require("node:stream");
+  const xtream = require("../src/xtream");
+  afterEach(() => jest.restoreAllMocks());
+
+  test("the list is only counted while it downloads: nothing is kept", async () => {
+    const list = [{ stream_id: 1, category_id: "5" }, { stream_id: 2, category_id: "5" }, { stream_id: 3, category_id: 7 }, { stream_id: 4 }];
+    const seen = [];
+    const kept = await xtream.readLiveStreamList(Readable.from([Buffer.from(JSON.stringify(list))]), undefined, (ch) => seen.push(ch.stream_id));
+    expect(seen).toEqual([1, 2, 3, 4]);
+    expect(kept).toEqual([]);
+  });
+
+  test("POST /api/xtream-counts answers the counts, the total and the limit", async () => {
+    const count = jest.spyOn(xtream, "countLiveStreams").mockResolvedValue({ total: 4, byCategory: { 5: 2, 7: 1, "": 1 } });
+    const res = await request(app).post("/api/xtream-counts").send({ server: "http://example.com", username: "counts-ok", password: "p" });
+    expect(res.body).toEqual({ ok: true, total: 4, counts: { 5: 2, 7: 1, "": 1 }, limit: 10000 });
+    expect(count).toHaveBeenCalledWith({ server: "http://example.com", username: "counts-ok", password: "p" });
+  });
+
+  test("a provider failure just means no counts (the page works without them)", async () => {
+    jest.spyOn(xtream, "countLiveStreams").mockRejectedValue(new Error("Request failed with status code 503"));
+    const res = await request(app).post("/api/xtream-counts").send({ server: "http://example.com", username: "counts-down", password: "p" });
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(false);
+    const missing = await request(app).post("/api/xtream-counts").send({ server: "http://example.com" });
+    expect(missing.status).toBe(400);
+  });
+});
+
+describe("M3U playlist cut at the limit shows the same tile", () => {
+  const m3uMod = require("../src/m3u");
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  afterEach(() => jest.restoreAllMocks());
+  const playlist = "#EXTM3U\n#EXTINF:-1 group-title=\"News\",One\nhttp://example.com/live/1.ts\n#EXTINF:-1 group-title=\"News\",Two\nhttp://example.com/live/2.ts";
+
+  test("cut: first tile on the first page of the main row; not in search", async () => {
+    jest.spyOn(m3uMod, "parseM3U").mockResolvedValue({ ...m3uMod.parseM3UContent(playlist), cut: true });
+    const cfg = enc({ t: "m3u", m: "http://cut-tile.example.com/l.m3u" });
+    const res = await request(app).get(`/${cfg}/catalog/tv/iptv_live.json`);
+    expect(res.body.metas[0].id).toBe("iptv_notice_list_cut");
+    expect(res.body.metas).toHaveLength(3);
+    const search = await request(app).get(`/${cfg}/catalog/tv/iptv_live/search=One.json`);
+    expect(search.body.metas.some(m => m.id === "iptv_notice_list_cut")).toBe(false);
+  });
+
+  test("not cut: no tile", async () => {
+    jest.spyOn(m3uMod, "parseM3U").mockResolvedValue(m3uMod.parseM3UContent(playlist));
+    const res = await request(app).get(`/${enc({ t: "m3u", m: "http://not-cut.example.com/l.m3u" })}/catalog/tv/iptv_live.json`);
+    expect(res.body.metas.some(m => m.id === "iptv_notice_list_cut")).toBe(false);
   });
 });
