@@ -111,9 +111,12 @@ const TEST_ERROR_HINTS = {
   "401": "Your provider refused this login. Check the username and password, and that your subscription is active.",
 };
 
-// Any 5xx (500, 502, 503, 504, 512 …): the provider's own server failed, nothing
-// the user typed is wrong. Usually temporary; users saw the raw "status code 503".
-const SERVER_PROBLEM_HINT = "Your provider's server has a problem right now. Try again later.";
+// Any 5xx (500, 502, 503, 504, 512, 520 …): nothing the user typed is wrong. Either
+// the provider's server failed (usually temporary) or it answers StreamVault's
+// server with an error on purpose — some providers block data-centre addresses
+// with a 5xx instead of a 403 (2026-12-09: a 502 for Fly, 200 from a home
+// connection). So the text names both. Users once saw the raw "status code 503".
+const SERVER_PROBLEM_HINT = "Your provider's server didn't accept the request. Try again later — if it keeps happening, your provider may block StreamVault's server.";
 const testErrorHint = (key) => TEST_ERROR_HINTS[key] || (/^5\d\d$/.test(key) ? SERVER_PROBLEM_HINT : undefined);
 
 // A playlist link that works but has no live TV: say which of the usual causes

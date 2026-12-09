@@ -524,9 +524,9 @@ describe("Test Connection: Xtream server without a scheme", () => {
 
   test.each([
     ["401", "Your provider refused this login. Check the username and password, and that your subscription is active."],
-    ["500", "Your provider's server has a problem right now. Try again later."],
-    ["503", "Your provider's server has a problem right now. Try again later."],
-    ["512", "Your provider's server has a problem right now. Try again later."],
+    ["500", "Your provider's server didn't accept the request. Try again later — if it keeps happening, your provider may block StreamVault's server."],
+    ["503", "Your provider's server didn't accept the request. Try again later — if it keeps happening, your provider may block StreamVault's server."],
+    ["512", "Your provider's server didn't accept the request. Try again later — if it keeps happening, your provider may block StreamVault's server."],
   ])("provider status %s: a plain hint, not the raw status text", async (status, hint) => {
     jest.spyOn(xtream, "getLiveCategories").mockRejectedValue(new Error(`Request failed with status code ${status}`));
     const res = await send("http://example.com");
